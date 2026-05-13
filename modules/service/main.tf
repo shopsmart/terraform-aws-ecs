@@ -380,7 +380,9 @@ resource "aws_ecs_service" "this" {
 
   lifecycle {
     ignore_changes = [
-      desired_count, # Always ignored
+      desired_count,   # Always ignored
+      task_definition, # BD: GHA manages task definition deploys
+      tags["version"], # BD: GHA stamps version tag on each deploy
     ]
   }
 }
@@ -959,7 +961,7 @@ resource "aws_ecs_task_definition" "this" {
   }
 
   execution_role_arn = try(aws_iam_role.task_exec[0].arn, var.task_exec_iam_role_arn)
-  family             = coalesce(var.family, var.name)
+  family             = "${coalesce(var.family, var.name)}-initial" # BD: suffix protects from ECS task def cleanup scripts
 
   ipc_mode     = var.ipc_mode
   memory       = var.memory
@@ -1071,6 +1073,13 @@ resource "aws_ecs_task_definition" "this" {
 
   lifecycle {
     create_before_destroy = true
+    ignore_changes = [
+      container_definitions,    # BD: GHA registers new task definitions externally
+      cpu,                      # BD: GHA may resize tasks during deploy
+      memory,                   # BD: GHA may resize tasks during deploy
+      requires_compatibilities, # BD: runtime compatibility managed externally
+      tags,                     # BD: GHA stamps tags on task definitions
+    ]
   }
 }
 
